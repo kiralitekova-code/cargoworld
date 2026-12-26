@@ -4991,13 +4991,15 @@ window.CARGOWORLD_CONFIG = Object.assign({
     return cwOriginalModal(temporary.innerHTML, translatedList);
   };
 
-  // Telegram chrome: expand, safe colors, theme and hardware back button.
+  // Telegram chrome: expand, safe colors and a consistent light game theme.
+  // The game intentionally stays light even when Telegram uses a dark theme.
   cwTry(() => { if (cwTg && cwIsTelegram) { cwTg.ready(); cwTg.expand(); } }, null);
   function cwApplyTelegramTheme() {
+    document.body.classList.remove('cw-dark');
+    document.documentElement.style.colorScheme = 'light';
     if (!cwTg || !cwIsTelegram) return;
     cwTry(() => cwTg.setHeaderColor && cwTg.setHeaderColor('#f08a1d'), null);
     cwTry(() => cwTg.setBackgroundColor && cwTg.setBackgroundColor('#9fcbe8'), null);
-    document.body.classList.toggle('cw-dark', cwTg.colorScheme === 'dark');
   }
   cwApplyTelegramTheme();
   if (cwTg && cwIsTelegram && cwTg.onEvent) {
