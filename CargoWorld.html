@@ -4511,7 +4511,7 @@ $('pn').onclick=e=>{const d=e.target.dataset;
  else if(d.buy){const n=+d.buy;if(!pay(V[n][1]))return;addTruck(n,1,-1,-1,V[n][4],100)}
  else if(d.act){const k=K[d.i];
   if(d.act==='sell'){money+=V[k.t][1]/2;S.remove(k.m);K.splice(d.i,1)}
-  else if(d.act==='up'){if(!pay(V[k.t+1][1]*.6))return;S.remove(k.m);k.t++;k.m=lorry(k.t);S.add(k.m)}
+  else if(d.act==='up'){if(!pay(V[k.t+1][1]*.6))return;S.remove(k.m);k.t++;k.m=lorry(k.t,k.colorIndex);S.add(k.m)}
   else{if(k.st==='В запое'||k.st==='Ремонт'||!pay(fixCost(k)))return;if(k.st==='Нет топлива'){k.f=V[k.t][4]/2;k.st=''}else{k.st='Ремонт';k.wait=4;k.path=null}}}
  else return;render()};
 $('body').onchange=e=>{const {i,s}=e.target.dataset,k=K[i];k[s]=+e.target.value;
@@ -5868,6 +5868,129 @@ window.CARGOWORLD_CONFIG = Object.assign({
     storageKey,
     isCollapsed: () => !!(quest && quest.classList.contains('cw-quest-collapsed')),
     setCollapsed: value => { applyCollapsed(!!value); setCollapsed(!!value); }
+  };
+})();
+
+</script>
+<script>
+/* CargoWorld vehicle visuals: colorful paint, glossy finish and motion polish.
+   This layer changes only Three.js meshes; simulation and economy stay intact. */
+(() => {
+  'use strict';
+
+  const palette = [0xe53935, 0x1e88e5, 0x43a047, 0xf9a825, 0x8e24aa, 0x00acc1, 0xfb8c00, 0x546e7a];
+  const originalPaints = [0xf4f4f0, 0x2f7ed8, 0xe0453a, 0xf5a623, 0x8e44ad];
+  const baseLorry = lorry;
+  const baseAddTruck = addTruck;
+  const baseTrucks = trucks;
+  let pendingColor = null;
+
+  function colorize(g, type, colorIndex) {
+    const index = ((colorIndex % palette.length) + palette.length) % palette.length;
+    const color = palette[index];
+    const paint = new THREE.MeshPhongMaterial({
+      color,
+      shininess: 120,
+      specular: 0x888888
+    });
+    const original = originalPaints[type];
+
+    // Replace only paint meshes, leaving glass, tyres, lamps and cargo intact.
+    g.traverse(part => {
+      if (!part.isMesh || !part.material || !part.material.color) return;
+      const hex = part.material.color.getHex();
+      const cargoPaint = type !== 1 && (hex === 0xf4f1ea || hex === 0x2fa36b);
+      if (hex === original || cargoPaint) part.material = paint;
+    });
+    g.userData.paint = color;
+    g.userData.colorIndex = index;
+    return g;
+  }
+
+  function addBodyGroup(g, keep) {
+    const wheels = g.userData.w || [];
+    const body = new THREE.Group;
+    body.name = 'cw-vehicle-body';
+    for (const child of [...g.children]) {
+      if (wheels.includes(child) || (keep && keep.includes(child))) continue;
+      body.add(child);
+    }
+    g.add(body);
+    g.userData.body = body;
+  }
+
+  function makeLorry(type, colorIndex) {
+    const g = baseLorry(type);
+    colorize(g, type, colorIndex);
+    addBodyGroup(g);
+    return g;
+  }
+
+  // The original addTruck() calls the global lorry() function. A temporary
+  // color index lets us keep that function and all of its game-state behavior.
+  lorry = (type, colorIndex) => {
+    const index = colorIndex === undefined
+      ? (pendingColor === null ? K.length : pendingColor)
+      : colorIndex;
+    return makeLorry(type, index);
+  };
+
+  addTruck = function(...args) {
+    const colorIndex = (args[0] + K.length) % palette.length;
+    pendingColor = colorIndex;
+    try {
+      baseAddTruck(...args);
+    } finally {
+      pendingColor = null;
+    }
+    const truck = K[K.length - 1];
+    if (truck) {
+      truck.colorIndex = colorIndex;
+      truck.m.userData.colorIndex = colorIndex;
+    }
+  };
+
+  trucks = dt => {
+    baseTrucks(dt);
+    K.forEach((truck, index) => {
+      const model = truck.m;
+      if (!model || !model.visible) return;
+      const moving = truck.st === 'Едет' && speed > 0;
+
+      // The base game already spins wheels; add a little extra visible motion.
+      if (moving) (model.userData.w || []).forEach(wheel => {
+        wheel.rotation.x += dt * speed * 5;
+      });
+
+      const body = model.userData.body;
+      if (!body) return;
+      const animationTime = model.userData.animationTime =
+        (model.userData.animationTime || 0) + dt * (moving ? speed : 0);
+      const targetY = moving ? Math.sin(animationTime * 12 + index) * 0.012 : 0;
+      const targetRoll = moving ? Math.sin(animationTime * 9 + index) * 0.008 : 0;
+      const ease = Math.min(1, dt * 10);
+      body.position.y += (targetY - body.position.y) * ease;
+      body.rotation.z += (targetRoll - body.rotation.z) * ease;
+    });
+  };
+
+  // The original game creates its first fleet before this layer is evaluated.
+  // Recolor those existing meshes in place, preserving position and badges.
+  K.forEach((truck, index) => {
+    const colorIndex = (truck.t + index) % palette.length;
+    truck.colorIndex = colorIndex;
+    colorize(truck.m, truck.t, colorIndex);
+    addBodyGroup(truck.m, truck.bd ? [truck.bd] : []);
+  });
+
+  window.CargoWorld = window.CargoWorld || {};
+  window.CargoWorld.vehicleVisuals = {
+    palette,
+    getColors: () => K.map(truck => ({
+      type: truck.t,
+      colorIndex: truck.colorIndex,
+      paint: truck.m.userData.paint
+    }))
   };
 })();
 
