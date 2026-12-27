@@ -6035,4 +6035,25 @@ window.CARGOWORLD_CONFIG = Object.assign({
 })();
 </script>
 <!-- /CW-PATCH:TG -->
+<script>
+/* Партнёры: PlayForm */
+(function(){
+  var PF='https://t.me/playformapp?startapp=src_p_cargoworld_play_bot';
+  function add(){
+    var menu=document.getElementById('menu');
+    if(!menu||document.getElementById('cw-partners'))return;
+    var b=document.createElement('button');
+    b.id='cw-partners'; b.textContent='🤝 Партнёры';
+    b.style.cssText='margin-top:2px;font-size:12px;min-height:38px';
+    b.onclick=function(){
+      if(window.Telegram&&Telegram.WebApp&&Telegram.WebApp.openTelegramLink)
+        Telegram.WebApp.openTelegramLink(PF);
+      else window.open(PF,'_blank');
+    };
+    menu.appendChild(b);
+  }
+  if(document.readyState!=='loading')add();
+  else document.addEventListener('DOMContentLoaded',add);
+})();
+</script>
 </body></html>
